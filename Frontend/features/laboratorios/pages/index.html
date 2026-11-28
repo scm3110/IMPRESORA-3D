@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Gesti&#243;n de laboratorios | Laboratorio 3D SENA</title>
+    <title>Gestión de laboratorios | Laboratorio 3D SENA</title>
     <link rel="stylesheet" href="../../../vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="../../../shared/styles/base.css">
     <link rel="stylesheet" href="../../../shared/styles/componentes.css">
@@ -26,15 +26,18 @@
         <small>Perfil de referencia · Administrador</small>
       </header>
 
+      <!-- Alerta de operaciones -->
+      <div id="alerta" class="alert d-none" role="alert"></div>
+
       <nav class="acciones" aria-label="Acciones de la pantalla">
         <a href="nuevo.html" class="btn accion">Registrar laboratorio</a>
       </nav>
       <section class="panel">
         <h2>Laboratorios registrados</h2>
-        <div class="tabla-scroll" tabindex="0" role="region" aria-label="Registros de demostración">
+        <div class="tabla-scroll" tabindex="0" role="region" aria-label="Registros de la base de datos">
           <table class="table tabla-gestion">
             <caption>
-              Registros de demostración
+              Registros cargados desde la base de datos
             </caption>
             <thead>
               <tr>
@@ -58,34 +61,80 @@
                 </th>
               </tr>
             </thead>
-            <tbody>
-              <tr>
-                <th scope="row">
-                  LAB-01
-                </th>
-                <td>
-                  Fabricación Digital
-                </td>
-                <td>
-                  Colombia
-                </td>
-                <td>
-                  Medellín
-                </td>
-                <td>
-                  COP
-                </td>
-                <td class="columna-acciones">
-                  <a class="accion-icono" href="editar.html" aria-label="Editar laboratorio Fabricación Digital" title="Editar laboratorio Fabricación Digital">
-                    <img src="../../../shared/assets/img/editar.svg" width="20" height="20" alt="">
-                  </a>
-                </td>
-              </tr>
+            <tbody id="tabla-body">
+              <tr><td colspan="6">Cargando datos de la base de datos…</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
     </main>
+
+    <!-- CRUD: cargar tabla desde la API y eliminar -->
+    <script>
+      const API = "http://localhost:5000/api/laboratorios";
+
+      function mostrarAlerta(mensaje, tipo) {
+        const el = document.getElementById("alerta");
+        el.textContent = mensaje;
+        el.className = "alert alert-" + (tipo === "ok" ? "success" : "danger");
+        setTimeout(() => { el.className = "alert d-none"; }, 4000);
+      }
+
+      async function cargarTabla() {
+        const tbody = document.getElementById("tabla-body");
+        try {
+          const res = await fetch(API);
+          if (!res.ok) throw new Error("No se pudo conectar con la API.");
+          const datos = await res.json();
+          if (!datos.length) {
+            tbody.innerHTML = '<tr><td colspan="6">No hay laboratorios registrados.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = datos.map(lab => `
+            <tr>
+              <th scope="row">${lab.id_laboratorio}</th>
+              <td>${lab.nombre}</td>
+              <td>${lab.pais}</td>
+              <td>${lab.ciudad}</td>
+              <td>${lab.moneda}</td>
+              <td class="columna-acciones">
+                <a class="accion-icono" href="editar.html?id=${lab.id_laboratorio}" aria-label="Editar laboratorio ${lab.nombre}" title="Editar laboratorio ${lab.nombre}">
+                  <img src="../../../shared/assets/img/editar.svg" width="20" height="20" alt="">
+                </a>
+                <button type="button" class="btn btn-sm btn-outline-danger ms-1" onclick="eliminar(${lab.id_laboratorio}, '${lab.nombre}')">Eliminar</button>
+              </td>
+            </tr>
+          `).join("");
+        } catch (e) {
+          tbody.innerHTML = '<tr><td colspan="6">Error al conectar con la API. Asegúrate de que el servidor Flask esté corriendo en el puerto 5000.</td></tr>';
+        }
+      }
+
+      async function eliminar(id, nombre) {
+        if (!confirm("¿Seguro que deseas eliminar el laboratorio \"" + nombre + "\"?")) return;
+        try {
+          const res = await fetch(API + "/" + id, { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) {
+            mostrarAlerta(data.error || "No se pudo eliminar.", "error");
+            return;
+          }
+          mostrarAlerta(data.mensaje || "Eliminado.", "ok");
+          cargarTabla();
+        } catch (e) {
+          mostrarAlerta("Error de conexión con la API.", "error");
+        }
+      }
+
+      // Mostrar alerta si viene de crear o editar
+      const params = new URLSearchParams(location.search);
+      if (params.get("msg")) {
+        mostrarAlerta(decodeURIComponent(params.get("msg")), "ok");
+        history.replaceState(null, "", location.pathname);
+      }
+
+      cargarTabla();
+    </script>
   </body>
 </html>
